@@ -1,0 +1,71 @@
+graph TD
+    %% Основное начальное состояние
+    Start((Start)) --> PreProcess{Символ?}
+    PreProcess -- "Пробел/Таб/Hовая строка" --> PreProcess
+    PreProcess -- "/* (Комментарий)" --> Comment
+    PreProcess -- "default" --> MainRouter
+
+    %% Обработка комментариев
+    Comment -- "/*" --> CommentWaitEnd[Ожидание */]
+    CommentWaitEnd -- "default" --> CommentWaitEnd
+    CommentWaitEnd -- "*/" --> PreProcess
+    CommentWaitEnd -- "EOF (ошибка)" --> LexerError((LexerException))
+
+    %% Основной маршрутизатор (начало распознавания лексем)
+    MainRouter{Проверка символа}
+
+    %% --- Ветка Идентификаторов/Ключевых слов ---
+    MainRouter -- "isalpha (а-zA-Z)" --> IdentStart[Считывание до !isalnum]
+    IdentStart --> IdentCollect[Идентификатор/Ключевое слово собранно]
+    IdentCollect --> KeyWordCheck{Проверка по списку?}
+    
+    %% Узкий узел со списком ключевых слов
+    KeyWordCheck -- "Одно из: module let start finish int float bool if then else endif while loop endloop input print" --> KeywordState[[ЛЕКСЕМА: <br>Ключевое слово (NAME_TOKEN)]]
+    KeyWordCheck -- "Любое другое" --> IdentState[[ЛЕКСЕМА: <br>Идентификатор]]
+
+    %% --- Ветка Чисел ---
+    MainRouter -- "isdigit (0-9)" --> IntPart[Считывание цифр]
+    IntPart -- "Встречена точка ( . )" --> FloatDot
+    IntPart -- "default (не цифра, не точка)" --> IntState[[ЛЕКСЕМА: <br>Целое число (INT_LITERAL)]]
+    
+    FloatDot --> FloatPart[Считывание дробной части (цифр)]
+    FloatPart -- "default (не цифра)" --> FloatState[[ЛЕКСЕМА: <br>Вещественное число (FLOAT_LITERAL)]]
+
+    %% --- Ветка Составных операторов ---
+    MainRouter -- "<" --> Case_LT{Следующий?}
+    Case_LT -- "-" --> CompState_ASSIGN[[ЛЕКСЕМА: <br><- (Присваивание)]]
+    Case_LT -- "=" --> CompState_LE[[ЛЕКСЕМА: <br><= (Меньше или равно)]]
+    Case_LT -- "default" --> SingState_LT[[ЛЕКСЕМА: <br>< (Меньше)]]
+
+    MainRouter -- "=" --> Case_EQ{Следующий?}
+    Case_EQ -- "=" --> CompState_EQ[[ЛЕКСЕМА: <br>== (Равно)]]
+    Case_EQ -- "default (ошибка)" --> LexerError
+
+    MainRouter -- "!" --> Case_EXCL{Следующий?}
+    Case_EXCL -- "=" --> CompState_NE[[ЛЕКСЕМА: <br>!= (Не равно)]]
+    Case_EXCL -- "default" --> SingState_NOT[[ЛЕКСЕМА: <br>! (Логическое НЕ)]]
+
+    MainRouter -- "&" --> Case_AMP{Следующий?}
+    Case_AMP -- "&" --> CompState_AND[[ЛЕКСЕМА: <br>&& (Логическое И)]]
+    Case_AMP -- "default (ошибка)" --> LexerError
+
+    MainRouter -- "|" --> Case_PIPE{Следующий?}
+    Case_PIPE -- "|" --> CompState_OR[[ЛЕКСЕМА: <br>|| (Логическое ИЛИ)]]
+    Case_PIPE -- "default (ошибка)" --> LexerError
+
+    MainRouter -- ">" --> Case_GT{Следующий?}
+    Case_GT -- "=" --> CompState_GE[[ЛЕКСЕМА: <br>>= (Больше или равно)]]
+    Case_GT -- "default" --> SingState_GT[[ЛЕКСЕМА: <br>> (Больше)]]
+
+    %% --- Ветка Одиночных символов и Разделителей ---
+    MainRouter -- "+" --> SingState[[ЛЕКСЕМА: <br>+ (Плюс)]]
+    MainRouter -- "-" --> SingState_MIN[[ЛЕКСЕМА: <br>- (Минус)]]
+    MainRouter -- "*" --> SingState_MUL[[ЛЕКСЕМА: <br>* (Умножение)]]
+    MainRouter -- "/" --> SingState_DIV[[ЛЕКСЕМА: <br>/ (Деление)]]
+    MainRouter -- "," --> SingState_COMMA[[ЛЕКСЕМА: <br>, (Запятая)]]
+    MainRouter -- ";" --> SingState_SEMI[[ЛЕКСЕМА: <br>; (Точка с запятой)]]
+    MainRouter -- "(" --> SingState_LPAREN[[ЛЕКСЕМА: <br>( (Левая скобка)]]
+    MainRouter -- ")" --> SingState_RPAREN[[ЛЕКСЕМА: <br>) (Правая скобка)]]
+
+    %% Обработка ошибок
+    MainRouter -- "default (Неизвестный символ)" --> LexerError  
